@@ -101,6 +101,7 @@ namespace ThirteenthNight.Combat
             PivotWorld = pivot;
             TipWorld = pivot + rot * Vector3.up * len;
 
+            if (block == null) { rend = GetComponent<Renderer>(); block = new MaterialPropertyBlock(); } // after a script reload in Play
             rend.GetPropertyBlock(block);
             bool glowing = Time.time < glowUntil;
             // A quick pulse so the glint reads as a flash, not a steady light.

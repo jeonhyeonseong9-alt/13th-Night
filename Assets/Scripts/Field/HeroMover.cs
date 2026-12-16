@@ -10,7 +10,7 @@ namespace ThirteenthNight.Field
         [SerializeField] float speedZ = 3.5f;
         [SerializeField] float accel = 30f;
         [SerializeField] Vector2 boundsX = new Vector2(-17f, 17f);
-        [SerializeField] Vector2 boundsZ = new Vector2(-3f, 3.5f);
+        [SerializeField] Vector2 boundsZ = new Vector2(-3.5f, 2.6f);   // the walk along the house fronts starts beyond
         [SerializeField] SpriteBillboard visual;
 
         Vector3 velocity;
@@ -27,6 +27,7 @@ namespace ThirteenthNight.Field
         void OnDisable()
         {
             velocity = Vector3.zero;
+            if (visual != null) visual.Moving = false;
         }
 
         void Update()
@@ -55,6 +56,7 @@ namespace ThirteenthNight.Field
             if (controller != null) controller.Move(delta);
             else transform.position = start + delta;
 
+            if (visual != null) visual.Moving = (transform.position - start).sqrMagnitude > 1e-6f && velocity.sqrMagnitude > 0.5f;
             if (visual != null && Mathf.Abs(input.x) > 0.01f)
                 visual.FaceRight = input.x > 0f;
         }

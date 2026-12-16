@@ -39,6 +39,17 @@ namespace ThirteenthNight.Dev
 
         void Start()
         {
+            // The bot runs while the Game view usually has no focus; without this the Input System drops the
+            // queued key events. Runtime-only: the project has no Input Settings asset, so nothing is saved.
+            var s = InputSystem.settings;
+            if (string.IsNullOrEmpty(UnityEditorPath(s)))
+            {
+                oldBackground = s.backgroundBehavior;
+                oldEditor = s.editorInputBehaviorInPlayMode;
+                changedInput = true;
+                s.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                s.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            }
             director = FindAnyObjectByType<DuelDirector>();
             enemy = FindAnyObjectByType<EnemyDuel>();
             hero = FindAnyObjectByType<HeroDuel>();
@@ -119,6 +130,26 @@ namespace ThirteenthNight.Dev
             SwingDir.FromScreenLeft => Key.A,
             _ => Key.W
         };
+
+        InputSettings.BackgroundBehavior oldBackground;
+        InputSettings.EditorInputBehaviorInPlayMode oldEditor;
+        bool changedInput;
+
+        void OnDestroy()
+        {
+            if (!changedInput) return;
+            InputSystem.settings.backgroundBehavior = oldBackground;
+            InputSystem.settings.editorInputBehaviorInPlayMode = oldEditor;
+        }
+
+        static string UnityEditorPath(Object o)
+        {
+#if UNITY_EDITOR
+            return UnityEditor.AssetDatabase.GetAssetPath(o);
+#else
+            return null;
+#endif
+        }
 
         static void Press(params Key[] keys)
         {

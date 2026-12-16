@@ -216,7 +216,7 @@ namespace ThirteenthNight.Combat
             if (Balance <= clashOnlyPart)
             {
                 Sfx.Play("blocked", 0.7f);
-                Fx.Sparks(rig.Blade.PivotWorld, Palette.Props, 4, 3f);
+                Fx.Sparks(rig.Blade.PivotWorld, Palette.Steel, 4, 3f);
                 return SwingResult.Blocked;
             }
             Balance = Mathf.Max(clashOnlyPart, Balance - plainDamage);

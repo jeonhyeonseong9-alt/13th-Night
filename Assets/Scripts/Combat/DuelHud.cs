@@ -22,7 +22,7 @@ namespace ThirteenthNight.Combat
         [SerializeField] DuelDirector director;
         [SerializeField] EnemyDuel enemy;
         [SerializeField] HeroDuel hero;
-        [SerializeField] float barHeadHeight = 4.2f; // above the raised blade, so an overhead stance never covers it
+        [SerializeField] float barHeadHeight = 3.6f; // above the raised blade, so an overhead stance never covers it
 
         static DuelHud instance;
         static TMP_FontAsset font, fontBold;
@@ -111,7 +111,7 @@ namespace ThirteenthNight.Combat
             Stretch(hpFrame.rectTransform, -3, -3, 3, 3);
             Stretch(Img("Back", hpRoot, Palette.Shadow).rectTransform, 0, 0, 0, 0);
             hpTrail = Img("Trail", hpRoot, Palette.HitFlash).rectTransform;
-            hpFill = Img("Fill", hpRoot, Palette.HeroPrimary).rectTransform;
+            hpFill = Img("Fill", hpRoot, Palette.Cape).rectTransform;
             var hpLabel = Text("Label", hpRoot, "체력", 24, Palette.HudText, true);
             var hl = (RectTransform)hpLabel.transform;
             hl.anchorMin = hl.anchorMax = new Vector2(0, 0.5f);
@@ -137,13 +137,13 @@ namespace ThirteenthNight.Combat
             var rt = (RectTransform)resultTitle.transform;
             rt.anchoredPosition = new Vector2(0, 120);
             rt.sizeDelta = new Vector2(900, 160);
-            var btnImg = Img("Restart", rr, Palette.HeroSecondary);
+            var btnImg = Img("Restart", rr, Palette.HudPanel);
             btnImg.rectTransform.sizeDelta = new Vector2(340, 84);
             btnImg.rectTransform.anchoredPosition = new Vector2(0, -60);
             var btn = btnImg.gameObject.AddComponent<Button>();
             var colors = btn.colors;
-            colors.highlightedColor = Color.Lerp(Palette.HeroSecondary, Palette.HudText, 0.25f);
-            colors.pressedColor = Color.Lerp(Palette.HeroSecondary, Palette.Shadow, 0.4f);
+            colors.highlightedColor = Color.Lerp(Palette.HudPanel, Palette.HudText, 0.25f);
+            colors.pressedColor = Color.Lerp(Palette.HudPanel, Palette.Shadow, 0.4f);
             btn.colors = colors;
             btn.onClick.AddListener(Restart);
             restartButton = btn;

@@ -1,5 +1,6 @@
 using System.IO;
 using ThirteenthNight.Combat;
+using ThirteenthNight.EditorTools.Art;
 using ThirteenthNight.Feel;
 using ThirteenthNight.Field;
 using Unity.Cinemachine;
@@ -12,7 +13,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace ThirteenthNight.EditorTools
 {
-    // Builds the placeholder HD-2D arena scene from code, so the scene can always be regenerated.
+    // Builds the town-square scene from code, so the scene can always be regenerated.
     // Menu: Thirteenth Night > Build Arena Scene
     public static class ArenaBuilder
     {
@@ -20,41 +21,40 @@ namespace ThirteenthNight.EditorTools
         const string MatDir = "Assets/Art/Materials";
         const string VolumePath = "Assets/Settings/ArenaVolume.asset";
 
-        // Field camera: oblique quarter view, pulled well back from the hero.
+        // Field camera: oblique quarter view, far enough back to show the houses like a diorama.
         const float FieldPitch = 35f;
-        const float FieldDistance = 18f;
+        const float FieldDistance = 24f;
+        const float FieldFov = 38f;
+        // The camera sits on a 35° line from the hero but looks a little higher (31°), so the hero stands
+        // in the lower middle and the roofs fit in at the top, like a diorama.
+        const float FieldLookPitch = 31f;
 
         [MenuItem("Thirteenth Night/Build Arena Scene")]
         public static string Build()
         {
-            Directory.CreateDirectory(PlaceholderSprites.Dir);
             Directory.CreateDirectory(MatDir);
-            AssetDatabase.DeleteAsset(PlaceholderSprites.Dir + "/hero.png"); // replaced by hero_side
-
-            foreach (var old in new[] { "hero_back", "enemy_front", "enemy_front_overhead" })
-                AssetDatabase.DeleteAsset(PlaceholderSprites.Dir + "/" + old + ".png"); // replaced by pose sets
+            // Retired art from the neon-city prototype.
+            AssetDatabase.DeleteAsset("Assets/Art/Placeholders");
+            foreach (var old in new[] { "Floor", "Curb", "Walls", "Props", "Neon", "Window", "Hero" })
+                AssetDatabase.DeleteAsset(MatDir + "/" + old + ".mat");
             EnsureTmpEssentials();
 
-            var heroSide = PlaceholderSprites.HeroSide();
-            var heroPoses = PlaceholderSprites.HeroBackPoses();
-            var enemySide = PlaceholderSprites.EnemySide();
-            var enemyPoses = PlaceholderSprites.EnemyFrontPoses();
-            var bladeTex = PlaceholderSprites.Blade();
+            var heroSide = CharacterArt.HeroSideIdle();
+            var heroWalk = CharacterArt.HeroWalk();
+            var heroPoses = CharacterArt.HeroBackPoses();
+            var knightSide = CharacterArt.KnightSide();
+            var knightPoses = CharacterArt.KnightFrontPoses();
+            var villagers = CharacterArt.Villagers();
+            var bladeTex = CharacterArt.Blade();
+            var shadowTex = CharacterArt.BlobShadow();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Materials
-            var floorMat = LitMat("Floor", Palette.Floor, 0.6f);
-            var curbMat = LitMat("Curb", Color.Lerp(Palette.Floor, Palette.Props, 0.5f), 0.35f);
-            var wallMat = LitMat("Walls", Palette.Walls, 0.15f);
-            var propMat = LitMat("Props", Palette.Props, 0.3f);
-            var neonMat = EmissiveMat("Neon", Palette.Accent, 2.2f);
-            var windowMat = EmissiveMat("Window", Palette.Accent, 0.9f);
-            AssetDatabase.DeleteAsset(MatDir + "/Hero.mat"); // replaced by the shared Sprite material
             var spriteMat = SpriteMat("Sprite", heroSide);
             var bladeMat = SpriteMat("Blade", bladeTex);
+            var shadowMat = ShadowMat(shadowTex);
             var sparkMat = SparkMat();
 
-            // Atmosphere
+            // Atmosphere: late-morning sun, cool sky fill, a light warm haze.
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = Palette.AmbientSky;
@@ -63,66 +63,25 @@ namespace ThirteenthNight.EditorTools
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Palette.Fog;
-            RenderSettings.fogStartDistance = 20f;
-            RenderSettings.fogEndDistance = 60f;
+            RenderSettings.fogStartDistance = 30f;
+            RenderSettings.fogEndDistance = 95f;
 
-            var env = new GameObject("Environment").transform;
+            TownBuilder.Build();
 
-            // Street floor and the curb along the back
-            Box("Street", env, new Vector3(0f, -0.1f, 1f), new Vector3(48f, 0.2f, 16f), floorMat);
-            Box("Curb", env, new Vector3(0f, 0.12f, 5.6f), new Vector3(48f, 0.25f, 2.2f), curbMat);
-
-            // Buildings behind the lane: varied heights, neon window strips and signs
-            float[] widths = { 5f, 4f, 6.5f, 4.5f, 5.5f, 4f, 6f, 5f, 4.5f };
-            float[] heights = { 7f, 10f, 6f, 11.5f, 8f, 5.5f, 9.5f, 7.5f, 10.5f };
-            float x = -24f;
-            for (int i = 0; i < widths.Length; i++)
-            {
-                float w = widths[i], h = heights[i];
-                float cx = x + w * 0.5f;
-                float z = 8.5f + (i % 3) * 0.7f;
-                var b = Box("Building" + i, env, new Vector3(cx, h * 0.5f, z), new Vector3(w - 0.3f, h, 3f), wallMat);
-                // Window strips on every other floor
-                for (float wy = 2.2f; wy < h - 0.8f; wy += 2.4f)
-                {
-                    if (((int)(wy * 10) + i) % 3 == 0) continue;
-                    Box("Window", b.transform.parent, new Vector3(cx, wy, z - 1.52f), new Vector3(w * 0.55f, 0.18f, 0.05f), windowMat);
-                }
-                if (i % 2 == 1)
-                {
-                    float sy = Mathf.Min(h - 1.5f, 4.5f);
-                    float sx = cx + (i % 4 == 1 ? -1f : 1f) * (w * 0.5f - 0.6f);
-                    Box("NeonSign", env, new Vector3(sx, sy, z - 1.7f), new Vector3(0.35f, 2.2f, 0.12f), neonMat);
-                    Light("NeonLight", env, new Vector3(sx, sy - 1f, z - 3f), Palette.Accent, 9f, 13f);
-                }
-                x += w;
-            }
-
-            // Props in the lane (scaled against the hero)
-            Box("Crate", env, new Vector3(-8f, 0.45f, 2.6f), new Vector3(0.9f, 0.9f, 0.9f), propMat);
-            Box("Crate", env, new Vector3(-7.2f, 0.35f, 3.1f), new Vector3(0.7f, 0.7f, 0.7f), propMat);
-            Box("Barrel", env, new Vector3(10f, 0.55f, 3.4f), new Vector3(0.7f, 1.1f, 0.7f), propMat);
-            // Street lamp with a neon head
-            Box("LampPost", env, new Vector3(3.5f, 2f, 4.8f), new Vector3(0.18f, 4f, 0.18f), propMat);
-            Box("LampHead", env, new Vector3(3.5f, 4.05f, 4.5f), new Vector3(0.9f, 0.14f, 0.5f), neonMat);
-            Light("LampLight", env, new Vector3(3.5f, 3.6f, 3.6f), Palette.Accent, 8f, 11f);
-
-            // Low foreground bollards close to the camera: they blur out to sell the diorama depth
-            for (float rx = -21f; rx <= 21f; rx += 6f)
-                Box("Bollard", env, new Vector3(rx, 0.3f, -6.2f), new Vector3(0.3f, 0.6f, 0.3f), propMat);
-
-            // Moonlight key
-            var moon = new GameObject("Moon").AddComponent<Light>();
-            moon.type = LightType.Directional;
-            moon.color = Palette.Moon;
-            moon.intensity = 0.95f;
-            moon.shadows = LightShadows.Soft;
-            moon.transform.rotation = Quaternion.Euler(42f, 32f, 0f);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = Palette.Sun;
+            sun.intensity = 1.55f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.85f;
+            // From the left, low and slightly behind the camera: fronts catch a raking light and trees,
+            // lamps and people throw long shadows across the square to the right.
+            sun.transform.rotation = Quaternion.Euler(40f, 60f, 0f);
 
             // Hero
             var hero = new GameObject("Hero");
             hero.transform.position = new Vector3(0f, 0f, 0f);
-            var heroSprite = Figure(hero.transform, spriteMat, heroSide, null, heroPoses[0]);
+            var heroSprite = Figure(hero.transform, spriteMat, shadowMat, heroSide, null, heroPoses[0], SpriteView.Side, heroWalk);
             var cc = hero.AddComponent<CharacterController>();
             cc.height = 1.8f;
             cc.radius = 0.3f;
@@ -131,22 +90,40 @@ namespace ThirteenthNight.EditorTools
             cc.stepOffset = 0.1f;
             var mover = hero.AddComponent<HeroMover>();
             Link(mover, "visual", heroSprite);
-            var heroRig = Rig(hero, heroSprite, bladeMat, heroPoses, true, PoseLayout.HeroSize, new Vector2(0.45f, 0.9f), 1.25f);
+            var heroRig = Rig(hero, heroSprite, bladeMat, heroPoses, true, PoseLayout.HeroSize, new Vector2(0.45f, 0.9f), 1.08f);
 
-            // Enemy: standing in the lane to the right
+            // Enemy: a royal guard knight standing in the square
             var enemy = new GameObject("Enemy");
             enemy.transform.position = new Vector3(7f, 0f, 0.5f);
-            var enemySprite = Figure(enemy.transform, spriteMat, enemySide, enemyPoses[0], null);
-            var enemyRig = Rig(enemy, enemySprite, bladeMat, enemyPoses, false, PoseLayout.EnemySize, new Vector2(0.5f, 0.85f), 1.45f);
+            var enemySprite = Figure(enemy.transform, spriteMat, shadowMat, knightSide, knightPoses[0], null, SpriteView.Side, null);
+            var enemyRig = Rig(enemy, enemySprite, bladeMat, knightPoses, false, PoseLayout.EnemySize, new Vector2(0.5f, 0.85f), 1.15f);
+
+            // Townsfolk going about their day (they block the hero but take no part in duels)
+            var folk = new GameObject("Townsfolk").transform;
+            var spots = new[] { new Vector3(-13.4f, 0f, 2.2f), new Vector3(-12.3f, 0f, 2.5f), new Vector3(-3.6f, 0f, 2.9f), new Vector3(1.6f, 0f, 3.0f),
+                                new Vector3(-24f, 0f, 1.8f), new Vector3(12.4f, 0f, 2.6f) };
+            int[] who = { 1, 3, 2, 0, 0, 2 };
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var v = new GameObject("Villager" + i);
+                v.transform.SetParent(folk, false);
+                v.transform.position = spots[i];
+                Figure(v.transform, spriteMat, shadowMat, null, villagers[who[i]], null, SpriteView.Front, null);
+                var col = v.AddComponent<CapsuleCollider>();
+                col.center = new Vector3(0f, 0.9f, 0f);
+                col.radius = 0.3f;
+                col.height = 1.8f;
+            }
+
             // Camera brain: blends field <-> duel
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Shadow;
-            cam.fieldOfView = 30f;
+            cam.backgroundColor = Palette.Sky;
+            cam.fieldOfView = FieldFov;
             cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 90f;
+            cam.farClipPlane = 140f;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -156,10 +133,10 @@ namespace ThirteenthNight.EditorTools
 
             // Field camera: oblique quarter view following the hero
             var fieldGo = new GameObject("FieldCam");
-            fieldGo.transform.rotation = Quaternion.Euler(FieldPitch, 0f, 0f);
+            fieldGo.transform.rotation = Quaternion.Euler(FieldLookPitch, 0f, 0f);
             var fieldCam = fieldGo.AddComponent<CinemachineCamera>();
             fieldCam.Follow = hero.transform;
-            fieldCam.Lens = MakeLens(fieldCam.Lens, 30f);
+            fieldCam.Lens = MakeLens(fieldCam.Lens, FieldFov);
             fieldGo.AddComponent<CinemachineImpulseListener>();
             var follow = fieldGo.AddComponent<CinemachineFollow>();
             float rad = FieldPitch * Mathf.Deg2Rad;
@@ -226,8 +203,9 @@ namespace ThirteenthNight.EditorTools
             return "Built " + ScenePath;
         }
 
-        // A camera-facing pixel-sprite quad under `parent`, with side/front/back images.
-        static SpriteBillboard Figure(Transform parent, Material mat, Texture2D side, Texture2D front, Texture2D back)
+        // A camera-facing pixel-sprite quad under `parent` with side/front/back images, plus a ground shadow.
+        static SpriteBillboard Figure(Transform parent, Material mat, Material shadowMat, Texture2D side, Texture2D front, Texture2D back,
+                                      SpriteView startView, Texture2D[] walk)
         {
             var visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
             visual.name = "Sprite";
@@ -240,10 +218,50 @@ namespace ThirteenthNight.EditorTools
             Link(b, "sideTex", side);
             Link(b, "frontTex", front);
             Link(b, "backTex", back);
+            var so = new SerializedObject(b);
+            so.FindProperty("metersPerPixel").floatValue = PoseLayout.MetersPerPixel;
+            so.FindProperty("startView").enumValueIndex = (int)startView;
+            if (walk != null)
+            {
+                var arr = so.FindProperty("walkFrames");
+                arr.arraySize = walk.Length;
+                for (int i = 0; i < walk.Length; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = walk[i];
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
             // Editor-time size so the scene view shows the right scale before Play.
-            visual.transform.localScale = new Vector3(side.width * 0.045f, side.height * 0.045f, 1f);
-            visual.transform.localPosition = new Vector3(0f, side.height * 0.045f * 0.5f, 0f);
+            var shown = side != null ? side : front;
+            float mpp = PoseLayout.MetersPerPixel;
+            visual.transform.localScale = new Vector3(shown.width * mpp, shown.height * mpp, 1f);
+            visual.transform.localPosition = new Vector3(0f, shown.height * mpp * 0.5f, 0f);
+
+            // Soft contact shadow on the ground
+            var sh = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            sh.name = "BlobShadow";
+            Object.DestroyImmediate(sh.GetComponent<Collider>());
+            sh.transform.SetParent(parent, false);
+            sh.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            sh.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            sh.transform.localScale = new Vector3(1.1f, 0.55f, 1f);
+            var sr = sh.GetComponent<MeshRenderer>();
+            sr.sharedMaterial = shadowMat;
+            sr.shadowCastingMode = ShadowCastingMode.Off;
             return b;
+        }
+
+        static Material ShadowMat(Texture2D tex)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "BlobShadow" };
+            m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent - 10;
+            return Save(m);
         }
 
         static void Link(Object target, string field, Object value)
@@ -257,7 +275,7 @@ namespace ThirteenthNight.EditorTools
         {
             lens.FieldOfView = fov;
             lens.NearClipPlane = 0.3f;
-            lens.FarClipPlane = 90f;
+            lens.FarClipPlane = 140f;
             return lens;
         }
 
@@ -277,6 +295,7 @@ namespace ThirteenthNight.EditorTools
             var bso = new SerializedObject(blade);
             bso.FindProperty("bodyPixels").vector2Value = bodyPixels;
             bso.FindProperty("length").floatValue = bladeLength;
+            bso.FindProperty("width").floatValue = 0.18f;
             bso.ApplyModifiedPropertiesWithoutUndo();
 
             var rig = root.AddComponent<FighterRig>();
@@ -339,30 +358,6 @@ namespace ThirteenthNight.EditorTools
             if (AssetDatabase.IsValidFolder("Assets/TextMesh Pro")) return;
             TMPro.TMP_PackageResourceImporter.ImportResources(true, false, false);
             AssetDatabase.Refresh();
-        }
-
-        static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            go.transform.localScale = size;
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            return go;
-        }
-
-        static void Light(string name, Transform parent, Vector3 pos, Color color, float intensity, float range)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point;
-            l.color = color;
-            l.intensity = intensity;
-            l.range = range;
-            l.shadows = LightShadows.None;
         }
 
         static Material NewLit(string name)
@@ -430,24 +425,34 @@ namespace ThirteenthNight.EditorTools
             tone.mode.value = TonemappingMode.ACES;
 
             var bloom = p.Add<Bloom>(true);
-            bloom.intensity.value = 0.8f;
-            bloom.threshold.value = 1.0f;
-            bloom.scatter.value = 0.65f;
+            bloom.intensity.value = 0.45f;
+            bloom.threshold.value = 0.95f;
+            bloom.scatter.value = 0.7f;
+            bloom.tint.value = Palette.LightShaft;
 
             var vig = p.Add<Vignette>(true);
-            vig.intensity.value = 0.28f;
-            vig.smoothness.value = 0.45f;
+            vig.intensity.value = 0.3f;
+            vig.smoothness.value = 0.5f;
+            vig.color.value = Palette.Shadow;
 
             var col = p.Add<ColorAdjustments>(true);
-            col.contrast.value = 10f;
-            col.saturation.value = -5f;
-            col.postExposure.value = 0.5f;
+            col.contrast.value = 14f;
+            col.saturation.value = 6f;
+            col.postExposure.value = 0.15f;
+            col.colorFilter.value = new Color(1f, 0.97f, 0.92f);
 
+            // Warm lights, cool teal shade: the storybook look of the references.
+            var split = p.Add<SplitToning>(true);
+            split.shadows.value = new Color(0.36f, 0.5f, 0.58f);
+            split.highlights.value = new Color(0.62f, 0.52f, 0.38f);
+            split.balance.value = -10f;
+
+            // Strong, shallow focus: the near balustrade and the far rooftops blur like a miniature.
             var dof = p.Add<DepthOfField>(true);
             dof.mode.value = DepthOfFieldMode.Bokeh;
-            dof.focusDistance.value = 14f;
-            dof.focalLength.value = 110f;
-            dof.aperture.value = 3.5f;
+            dof.focusDistance.value = 25f;
+            dof.focalLength.value = 260f;
+            dof.aperture.value = 2.2f;
 
             foreach (var c in p.components)
             {
@@ -458,7 +463,6 @@ namespace ThirteenthNight.EditorTools
             AssetDatabase.SaveAssets();
             return p;
         }
-
         static void AddSceneFirstInBuild(string path)
         {
             var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();

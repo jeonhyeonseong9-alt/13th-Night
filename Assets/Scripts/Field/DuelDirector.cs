@@ -31,8 +31,8 @@ namespace ThirteenthNight.Field
         [SerializeField] float lineUpTime = 0.45f;
         // From the enemy's duel spot: well back and raised, so the enemy's whole body,
         // raised blade and side arcs fit in frame with the hero small at the lower left.
-        [SerializeField] Vector3 cameraOffset = new Vector3(0.4f, 5.0f, -11f);
-        [SerializeField] float lookHeight = 1.4f;
+        [SerializeField] Vector3 cameraOffset = new Vector3(0.3f, 4.2f, -9.6f);
+        [SerializeField] float lookHeight = 1.3f;
 
         public bool InDuel { get; private set; }
         public bool Finished { get; private set; }

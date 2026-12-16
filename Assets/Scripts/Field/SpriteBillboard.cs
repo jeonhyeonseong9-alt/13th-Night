@@ -13,17 +13,22 @@ namespace ThirteenthNight.Field
         [SerializeField] Texture2D sideTex;
         [SerializeField] Texture2D frontTex;
         [SerializeField] Texture2D backTex;
-        [SerializeField] float metersPerPixel = 0.045f;
+        [SerializeField] Texture2D[] walkFrames;          // side-view walk cycle (optional)
+        [SerializeField] float walkFps = 9f;
+        [SerializeField] SpriteView startView = SpriteView.Side;
+        [SerializeField] float metersPerPixel = 0.03f;
         [SerializeField] float breathAmount = 0.02f;
         [SerializeField] float breathHz = 0.6f;
 
         public bool FaceRight { get; set; } = true;
+        public bool Moving { get; set; }
         public SpriteView View { get; private set; } = SpriteView.Side;
         public float Squash { get; set; } = 1f;   // vertical scale multiplier (kneel, fall)
         public float Tilt { get; set; }           // roll in degrees (fall over)
         public Vector2 Size => size;
 
         Renderer rend;
+        Texture2D current;
         MaterialPropertyBlock block;
         Vector2 size = Vector2.one;
         float shakeAmp, shakeUntil;
@@ -37,7 +42,7 @@ namespace ThirteenthNight.Field
         {
             rend = GetComponent<Renderer>();
             block = new MaterialPropertyBlock();
-            SetView(SpriteView.Side);
+            SetView(startView);
         }
 
         public void SetView(SpriteView view)
@@ -51,6 +56,7 @@ namespace ThirteenthNight.Field
         public void SetTexture(Texture2D tex)
         {
             if (tex == null || rend == null) return;
+            current = tex;
             size = new Vector2(tex.width, tex.height) * metersPerPixel;
             rend.GetPropertyBlock(block);
             block.SetTexture(BaseMapId, tex);
@@ -73,9 +79,19 @@ namespace ThirteenthNight.Field
         {
             var cam = Camera.main;
             if (cam == null) return;
+            // A script reload during Play clears non-serialized fields without calling Awake again.
+            if (block == null) { rend = GetComponent<Renderer>(); block = new MaterialPropertyBlock(); SetTexture(current != null ? current : sideTex); }
             transform.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, Tilt);
 
-            float breath = 1f + Mathf.Sin(Time.time * breathHz * Mathf.PI * 2f) * breathAmount;
+            // Walk cycle in the side view; the idle image otherwise.
+            if (View == SpriteView.Side && sideTex != null)
+            {
+                var want = Moving && walkFrames != null && walkFrames.Length > 0
+                    ? walkFrames[(int)(Time.time * walkFps) % walkFrames.Length] : sideTex;
+                if (want != current) SetTexture(want);
+            }
+
+            float breath = Moving ? 1f : 1f + Mathf.Sin(Time.time * breathHz * Mathf.PI * 2f) * breathAmount;
             float h = size.y * breath * Squash;
             bool flip = View == SpriteView.Side && !FaceRight;
             transform.localScale = new Vector3(size.x * (flip ? -1f : 1f), h, 1f);
