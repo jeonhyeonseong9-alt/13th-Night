@@ -1,7 +1,7 @@
 using System.Collections;
+using ThirteenthNight.Combat;
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ThirteenthNight.Field
 {
@@ -13,15 +13,14 @@ namespace ThirteenthNight.Field
     public class DuelDirector : MonoBehaviour
     {
         [SerializeField] HeroMover hero;
-        [SerializeField] SpriteBillboard heroSprite;
+        [SerializeField] FighterRig heroRig;
         [SerializeField] Transform enemy;
-        [SerializeField] SpriteBillboard enemySprite;
+        [SerializeField] FighterRig enemyRig;
         [SerializeField] CinemachineCamera duelCam;
         [SerializeField] DofFocus dofFocus;
 
         [Header("Engage")]
         [SerializeField] float engageDistance = 2.6f;
-        [SerializeField] float rearmDistance = 5f;
 
         [Header("Duel stage")]
         // The hero stands off to the left so it never covers the enemy's swing arcs.
@@ -36,42 +35,30 @@ namespace ThirteenthNight.Field
         [SerializeField] float lookHeight = 1.4f;
 
         public bool InDuel { get; private set; }
+        public bool Finished { get; private set; }
+        public bool Won { get; private set; }
 
-        bool armed = true;
-        Vector3 enemyHome;
         CharacterController heroController;
 
         void Start()
         {
-            enemyHome = enemy.position;
             heroController = hero.GetComponent<CharacterController>();
             duelCam.gameObject.SetActive(false);
         }
 
         void Update()
         {
+            if (InDuel || Finished || !enemy.gameObject.activeInHierarchy) return;
             var h = hero.transform.position;
             var e = enemy.position;
-            float dx = Mathf.Abs(h.x - e.x), dz = Mathf.Abs(h.z - e.z);
-
-            if (!InDuel)
-            {
-                enemySprite.FaceRight = h.x > e.x;
-                if (!armed && (dx > rearmDistance || dz > rearmDistance)) armed = true;
-                if (armed && dx < engageDistance && dz < 2f) StartCoroutine(Enter());
-            }
-            else
-            {
-                // Temporary until combat exists: Esc leaves the duel.
-                var kb = Keyboard.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame) Exit();
-            }
+            enemyRig.Body.FaceRight = h.x > e.x;
+            if (Mathf.Abs(h.x - e.x) < engageDistance && Mathf.Abs(h.z - e.z) < 2f)
+                StartCoroutine(Enter());
         }
 
         public IEnumerator Enter()
         {
             InDuel = true;
-            armed = false;
             hero.enabled = false;
             if (heroController != null) heroController.enabled = false;
 
@@ -85,8 +72,8 @@ namespace ThirteenthNight.Field
             duelCam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(look - camPos));
             duelCam.gameObject.SetActive(true);
 
-            heroSprite.SetView(SpriteView.Back);
-            enemySprite.SetView(SpriteView.Front);
+            heroRig.EnterDuel();
+            enemyRig.EnterDuel();
             if (dofFocus != null) dofFocus.Target = enemy;
 
             var h0 = hero.transform.position;
@@ -102,17 +89,19 @@ namespace ThirteenthNight.Field
             enemy.position = enemySpot;
         }
 
-        public void Exit()
+        // Called when the enemy is executed (won) or the hero falls (lost).
+        public void EndDuel(bool won)
         {
-            StopAllCoroutines();
+            Finished = true;
+            Won = won;
             InDuel = false;
-            duelCam.gameObject.SetActive(false);
-            heroSprite.SetView(SpriteView.Side);
-            enemySprite.SetView(SpriteView.Side);
-            if (dofFocus != null) dofFocus.Target = hero.transform;
-            enemy.position = enemyHome;
-            if (heroController != null) heroController.enabled = true;
-            hero.enabled = true;
+            if (won)
+            {
+                duelCam.gameObject.SetActive(false);
+                heroRig.ExitDuel();
+                if (dofFocus != null) dofFocus.Target = hero.transform;
+                // The hero stays still: the result panel is the end of this prototype run.
+            }
         }
     }
 }

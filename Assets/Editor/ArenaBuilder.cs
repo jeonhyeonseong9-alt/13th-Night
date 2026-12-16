@@ -1,4 +1,6 @@
 using System.IO;
+using ThirteenthNight.Combat;
+using ThirteenthNight.Feel;
 using ThirteenthNight.Field;
 using Unity.Cinemachine;
 using Unity.Cinemachine.TargetTracking;
@@ -29,11 +31,15 @@ namespace ThirteenthNight.EditorTools
             Directory.CreateDirectory(MatDir);
             AssetDatabase.DeleteAsset(PlaceholderSprites.Dir + "/hero.png"); // replaced by hero_side
 
+            foreach (var old in new[] { "hero_back", "enemy_front", "enemy_front_overhead" })
+                AssetDatabase.DeleteAsset(PlaceholderSprites.Dir + "/" + old + ".png"); // replaced by pose sets
+            EnsureTmpEssentials();
+
             var heroSide = PlaceholderSprites.HeroSide();
-            var heroBack = PlaceholderSprites.HeroBack();
+            var heroPoses = PlaceholderSprites.HeroBackPoses();
             var enemySide = PlaceholderSprites.EnemySide();
-            var enemyFront = PlaceholderSprites.EnemyFront();
-            PlaceholderSprites.EnemyFrontOverhead();
+            var enemyPoses = PlaceholderSprites.EnemyFrontPoses();
+            var bladeTex = PlaceholderSprites.Blade();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // Materials
@@ -41,10 +47,12 @@ namespace ThirteenthNight.EditorTools
             var curbMat = LitMat("Curb", Color.Lerp(Palette.Floor, Palette.Props, 0.5f), 0.35f);
             var wallMat = LitMat("Walls", Palette.Walls, 0.15f);
             var propMat = LitMat("Props", Palette.Props, 0.3f);
-            var neonMat = EmissiveMat("Neon", Palette.Accent, 8f);
-            var windowMat = EmissiveMat("Window", Palette.Accent, 2.5f);
+            var neonMat = EmissiveMat("Neon", Palette.Accent, 2.2f);
+            var windowMat = EmissiveMat("Window", Palette.Accent, 0.9f);
             AssetDatabase.DeleteAsset(MatDir + "/Hero.mat"); // replaced by the shared Sprite material
             var spriteMat = SpriteMat("Sprite", heroSide);
+            var bladeMat = SpriteMat("Blade", bladeTex);
+            var sparkMat = SparkMat();
 
             // Atmosphere
             RenderSettings.skybox = null;
@@ -114,7 +122,7 @@ namespace ThirteenthNight.EditorTools
             // Hero
             var hero = new GameObject("Hero");
             hero.transform.position = new Vector3(0f, 0f, 0f);
-            var heroSprite = Figure(hero.transform, spriteMat, heroSide, null, heroBack);
+            var heroSprite = Figure(hero.transform, spriteMat, heroSide, null, heroPoses[0]);
             var cc = hero.AddComponent<CharacterController>();
             cc.height = 1.8f;
             cc.radius = 0.3f;
@@ -123,12 +131,13 @@ namespace ThirteenthNight.EditorTools
             cc.stepOffset = 0.1f;
             var mover = hero.AddComponent<HeroMover>();
             Link(mover, "visual", heroSprite);
+            var heroRig = Rig(hero, heroSprite, bladeMat, heroPoses, true, PoseLayout.HeroSize, new Vector2(0.45f, 0.9f), 1.25f);
 
-            // Enemy (placeholder, no AI yet): standing in the lane to the right
+            // Enemy: standing in the lane to the right
             var enemy = new GameObject("Enemy");
             enemy.transform.position = new Vector3(7f, 0f, 0.5f);
-            var enemySprite = Figure(enemy.transform, spriteMat, enemySide, enemyFront, null);
-
+            var enemySprite = Figure(enemy.transform, spriteMat, enemySide, enemyPoses[0], null);
+            var enemyRig = Rig(enemy, enemySprite, bladeMat, enemyPoses, false, PoseLayout.EnemySize, new Vector2(0.5f, 0.85f), 1.45f);
             // Camera brain: blends field <-> duel
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -151,6 +160,7 @@ namespace ThirteenthNight.EditorTools
             var fieldCam = fieldGo.AddComponent<CinemachineCamera>();
             fieldCam.Follow = hero.transform;
             fieldCam.Lens = MakeLens(fieldCam.Lens, 30f);
+            fieldGo.AddComponent<CinemachineImpulseListener>();
             var follow = fieldGo.AddComponent<CinemachineFollow>();
             float rad = FieldPitch * Mathf.Deg2Rad;
             // Aim at the hero's chest, not the feet.
@@ -167,6 +177,7 @@ namespace ThirteenthNight.EditorTools
             var duelCam = duelGo.AddComponent<CinemachineCamera>();
             duelCam.Lens = MakeLens(duelCam.Lens, 34f);
             duelCam.Priority = 10;
+            duelGo.AddComponent<CinemachineImpulseListener>();
             duelGo.SetActive(false);
 
             // Post-processing volume (HD-2D look)
@@ -178,14 +189,36 @@ namespace ThirteenthNight.EditorTools
             Link(dofFocus, "volume", volume);
             Link(dofFocus, "target", hero.transform);
 
-            // Duel director
+            // Duel director, combatants and HUD
             var director = new GameObject("DuelDirector").AddComponent<DuelDirector>();
             Link(director, "hero", mover);
-            Link(director, "heroSprite", heroSprite);
+            Link(director, "heroRig", heroRig);
             Link(director, "enemy", enemy.transform);
-            Link(director, "enemySprite", enemySprite);
+            Link(director, "enemyRig", enemyRig);
             Link(director, "duelCam", duelCam);
             Link(director, "dofFocus", dofFocus);
+
+            var heroDuel = hero.AddComponent<HeroDuel>();
+            var enemyDuel = enemy.AddComponent<EnemyDuel>();
+            Link(heroDuel, "director", director);
+            Link(heroDuel, "rig", heroRig);
+            Link(heroDuel, "enemy", enemyDuel);
+            Link(enemyDuel, "director", director);
+            Link(enemyDuel, "rig", enemyRig);
+            Link(enemyDuel, "hero", heroDuel);
+
+            var hud = new GameObject("DuelHud").AddComponent<DuelHud>();
+            Link(hud, "director", director);
+            Link(hud, "enemy", enemyDuel);
+            Link(hud, "hero", heroDuel);
+
+            // Feel: sparks and camera impulse
+            var fxGo = new GameObject("Fx");
+            var fx = fxGo.AddComponent<Fx>();
+            var sparks = MakeSparks(fxGo.transform, sparkMat);
+            var impulse = fxGo.AddComponent<CinemachineImpulseSource>();
+            Link(fx, "sparks", sparks);
+            Link(fx, "impulse", impulse);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneFirstInBuild(ScenePath);
@@ -226,6 +259,86 @@ namespace ThirteenthNight.EditorTools
             lens.NearClipPlane = 0.3f;
             lens.FarClipPlane = 90f;
             return lens;
+        }
+
+        // Duel rig: pose sprites plus a separate blade quad that swings on the hands.
+        static FighterRig Rig(GameObject root, SpriteBillboard body, Material bladeMat, Texture2D[] poses,
+                              bool isHero, Vector2 bodyPixels, Vector2 guardVec, float bladeLength)
+        {
+            var bladeGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            bladeGo.name = "Blade";
+            Object.DestroyImmediate(bladeGo.GetComponent<Collider>());
+            bladeGo.transform.SetParent(root.transform, false);
+            var br = bladeGo.GetComponent<MeshRenderer>();
+            br.sharedMaterial = bladeMat;
+            br.shadowCastingMode = ShadowCastingMode.Off;
+            var blade = bladeGo.AddComponent<BladeRig>();
+            Link(blade, "body", body);
+            var bso = new SerializedObject(blade);
+            bso.FindProperty("bodyPixels").vector2Value = bodyPixels;
+            bso.FindProperty("length").floatValue = bladeLength;
+            bso.ApplyModifiedPropertiesWithoutUndo();
+
+            var rig = root.AddComponent<FighterRig>();
+            Link(rig, "body", body);
+            Link(rig, "blade", blade);
+            var so = new SerializedObject(rig);
+            var arr = so.FindProperty("duelPoses");
+            arr.arraySize = poses.Length;
+            for (int i = 0; i < poses.Length; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = poses[i];
+            so.FindProperty("isHero").boolValue = isHero;
+            so.FindProperty("guardVec").vector2Value = guardVec;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return rig;
+        }
+
+        static ParticleSystem MakeSparks(Transform parent, Material mat)
+        {
+            var go = new GameObject("Sparks");
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.useUnscaledTime = true; // sparks keep flying during hit-stop
+            main.gravityModifier = 1.2f;
+            main.maxParticles = 400;
+            var emission = ps.emission;
+            emission.enabled = false;
+            var shape = ps.shape;
+            shape.enabled = false;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.04f;
+            r.lengthScale = 1.5f;
+            return ps;
+        }
+
+        static Material SparkMat()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) throw new System.Exception("URP particle shader not found");
+            var m = new Material(shader) { name = "Sparks" };
+            m.SetFloat("_Surface", 1f);   // transparent
+            m.SetFloat("_Blend", 2f);     // additive
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)BlendMode.One);
+            m.SetInt("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            m.SetColor("_BaseColor", Color.white * 2f);
+            return Save(m);
+        }
+
+        static void EnsureTmpEssentials()
+        {
+            if (AssetDatabase.IsValidFolder("Assets/TextMesh Pro")) return;
+            TMPro.TMP_PackageResourceImporter.ImportResources(true, false, false);
+            AssetDatabase.Refresh();
         }
 
         static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat)
@@ -281,7 +394,8 @@ namespace ThirteenthNight.EditorTools
             var m = NewLit(name);
             m.SetColor("_BaseColor", color * 0.3f);
             m.EnableKeyword("_EMISSION");
-            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            // URP keeps _EMISSION on only while this flag is set (it rewrites keywords on import).
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
             m.SetColor("_EmissionColor", color * intensity);
             return Save(m);
         }
@@ -297,6 +411,12 @@ namespace ThirteenthNight.EditorTools
             m.EnableKeyword("_ALPHATEST_ON");
             m.SetFloat("_Cull", (float)CullMode.Off);
             m.renderQueue = (int)RenderQueue.AlphaTest;
+            // URP keeps _EMISSION on only while the emission flag is set and the color is not black,
+            // so the material carries a near-black emission. The flash and glint drive the real value
+            // per renderer through a property block.
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
+            m.SetColor("_EmissionColor", Color.white * 0.005f);
             return Save(m);
         }
 

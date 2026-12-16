@@ -100,33 +100,6 @@ namespace ThirteenthNight.EditorTools
             return c.Save("hero_side");
         }
 
-        // Hero seen from behind (duel view): coat, hair, scarf tail, sword held low at the right.
-        public static Texture2D HeroBack()
-        {
-            var c = new Canvas(32, 48);
-            var coatShade = Shade(Palette.HeroPrimary, Palette.HeroSecondary, 0.35f);
-            c.Rect(11, 0, 14, 1, Palette.Outline);
-            c.Rect(17, 0, 20, 1, Palette.Outline);
-            c.Rect(11, 2, 14, 12, Palette.HeroSecondary);
-            c.Rect(17, 2, 20, 12, Palette.HeroSecondary);
-            c.Rect(8, 10, 23, 17, Palette.HeroPrimary);       // coat tail
-            c.Rect(15, 10, 16, 17, coatShade);                // back vent
-            c.Rect(9, 18, 22, 30, Palette.HeroPrimary);       // back
-            c.Rect(9, 18, 10, 30, coatShade);
-            c.Rect(9, 19, 22, 20, Palette.HeroSecondary);     // belt
-            c.Rect(10, 29, 21, 32, Palette.HeroSecondary);    // scarf
-            c.Rect(14, 22, 17, 29, Palette.HeroSecondary);    // scarf tail down the back
-            c.Rect(11, 33, 20, 43, Palette.Hair);             // back of the head
-            c.Rect(10, 35, 10, 38, Palette.Skin);             // ears
-            c.Rect(21, 35, 21, 38, Palette.Skin);
-            c.Rect(5, 21, 8, 29, coatShade);                  // left arm
-            c.Rect(23, 21, 26, 29, coatShade);                // right arm
-            c.Rect(23, 18, 26, 20, Palette.Skin);             // right hand
-            c.Rect(24, 16, 25, 17, Palette.Props);            // hilt
-            c.Line(25, 15, 29, 2, Palette.Blade);             // blade, held low
-            return c.Save("hero_back");
-        }
-
         static void EnemyBody(Canvas c, bool front)
         {
             var coatShade = Shade(Palette.EnemyPrimary, Palette.EnemySecondary, 0.4f);
@@ -164,30 +137,79 @@ namespace ThirteenthNight.EditorTools
             return c.Save("enemy_side");
         }
 
-        // Enemy facing the camera, idle guard: blade held diagonally across the body.
-        public static Texture2D EnemyFront()
+        static readonly string[] PoseNames = { "guard", "high", "low", "left", "right" };
+
+        static void Arm(Canvas c, Vector2 shoulder, Vector2 hand, Color sleeve)
         {
-            var c = new Canvas(40, 64);
-            EnemyBody(c, true);
-            var arm = Shade(Palette.EnemyPrimary, Palette.EnemySecondary, 0.4f);
-            c.Rect(5, 24, 9, 34, arm);
-            c.Rect(30, 24, 34, 34, arm);
-            c.Rect(30, 21, 34, 23, Palette.EnemyMask);
-            c.Line(32, 22, 37, 44, Palette.Blade);
-            return c.Save("enemy_front");
+            c.Line((int)shoulder.x - 1, (int)shoulder.y, (int)hand.x - 1, (int)hand.y, sleeve);
+            c.Line((int)shoulder.x, (int)shoulder.y - 1, (int)hand.x, (int)hand.y - 1, sleeve);
         }
 
-        // Enemy facing the camera with the blade raised high: the overhead wind-up (the tallest pose).
-        public static Texture2D EnemyFrontOverhead()
+        // Hero seen from behind (duel view), no blade: the blade is a separate swinging sprite.
+        static void HeroBackBody(Canvas c)
         {
-            var c = new Canvas(40, 64);
-            EnemyBody(c, true);
-            var arm = Shade(Palette.EnemyPrimary, Palette.EnemySecondary, 0.4f);
-            c.Rect(10, 36, 14, 48, arm);                      // both arms up
-            c.Rect(25, 36, 29, 48, arm);
-            c.Rect(13, 48, 26, 50, Palette.EnemyMask);        // hands on the grip
-            c.Line(19, 51, 19, 63, Palette.Blade);            // blade straight up
-            return c.Save("enemy_front_overhead");
+            var coatShade = Shade(Palette.HeroPrimary, Palette.HeroSecondary, 0.35f);
+            c.Rect(11, 0, 14, 1, Palette.Outline);
+            c.Rect(17, 0, 20, 1, Palette.Outline);
+            c.Rect(11, 2, 14, 12, Palette.HeroSecondary);
+            c.Rect(17, 2, 20, 12, Palette.HeroSecondary);
+            c.Rect(8, 10, 23, 17, Palette.HeroPrimary);       // coat tail
+            c.Rect(15, 10, 16, 17, coatShade);                // back vent
+            c.Rect(9, 18, 22, 30, Palette.HeroPrimary);       // back
+            c.Rect(9, 18, 10, 30, coatShade);
+            c.Rect(9, 19, 22, 20, Palette.HeroSecondary);     // belt
+            c.Rect(10, 29, 21, 32, Palette.HeroSecondary);    // scarf
+            c.Rect(14, 22, 17, 29, Palette.HeroSecondary);    // scarf tail down the back
+            c.Rect(11, 33, 20, 43, Palette.Hair);             // back of the head
+            c.Rect(10, 35, 10, 38, Palette.Skin);             // ears
+            c.Rect(21, 35, 21, 38, Palette.Skin);
+        }
+
+        public static Texture2D[] HeroBackPoses()
+        {
+            var sleeve = Shade(Palette.HeroPrimary, Palette.HeroSecondary, 0.35f);
+            var result = new Texture2D[5];
+            for (int p = 0; p < 5; p++)
+            {
+                var c = new Canvas(32, 48);
+                HeroBackBody(c);
+                var hand = Combat.PoseLayout.HeroHands[p];
+                // In the guard pose only the sword arm shows; otherwise both hands hold the grip.
+                if (p != 0) Arm(c, Combat.PoseLayout.HeroShoulderL, hand, sleeve);
+                Arm(c, Combat.PoseLayout.HeroShoulderR, hand, sleeve);
+                c.Rect((int)hand.x - 1, (int)hand.y - 1, (int)hand.x + 1, (int)hand.y + 1, Palette.Skin);
+                result[p] = c.Save("hero_back_" + PoseNames[p]);
+            }
+            return result;
+        }
+
+        public static Texture2D[] EnemyFrontPoses()
+        {
+            var sleeve = Shade(Palette.EnemyPrimary, Palette.EnemySecondary, 0.4f);
+            var result = new Texture2D[5];
+            for (int p = 0; p < 5; p++)
+            {
+                var c = new Canvas(40, 64);
+                EnemyBody(c, true);
+                var hand = Combat.PoseLayout.EnemyHands[p];
+                Arm(c, Combat.PoseLayout.EnemyShoulderL, hand, sleeve);
+                Arm(c, Combat.PoseLayout.EnemyShoulderR, hand, sleeve);
+                c.Rect((int)hand.x - 2, (int)hand.y - 1, (int)hand.x + 2, (int)hand.y + 1, Palette.EnemyMask); // gauntlets
+                result[p] = c.Save("enemy_front_" + PoseNames[p]);
+            }
+            return result;
+        }
+
+        // The blade alone, pointing up from the hilt at the bottom (4 x 30 px).
+        public static Texture2D Blade()
+        {
+            var c = new Canvas(4, 30);
+            c.Rect(0, 0, 3, 3, Palette.Props);                // grip
+            c.Rect(0, 4, 3, 4, Palette.EnemyMask);            // guard
+            c.Rect(1, 5, 2, 28, Palette.Blade);               // single-edged blade
+            c.Rect(1, 5, 1, 27, Shade(Palette.Blade, Palette.HudText, 0.5f)); // edge highlight
+            c.Rect(2, 29, 2, 29, Palette.Blade);              // tip
+            return c.Save("blade");
         }
     }
 }

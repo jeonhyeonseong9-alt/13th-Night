@@ -7,7 +7,7 @@ namespace ThirteenthNight
     //        characters and attack cues are the brightest things in frame.
     // Mood:  just after rain. A dim cool moon from upper left; neon signs are the real light;
     //        the wet floor catches their highlights.
-    // Rule:  pure white and red are reserved for enemy attack cues (clash / no-clash).
+    // Rule:  yellow (clash) and red (no-clash, later) are reserved for combat cues.
     //        Never use them in the environment, so the cues always read.
     public static class Palette
     {
@@ -37,9 +37,16 @@ namespace ThirteenthNight
         public static readonly Color EnemySecondary = Hex("#3E3346");
         public static readonly Color EnemyMask = Hex("#8D96A8");
 
-        // Reserved for enemy attack cues only.
-        public static readonly Color CueClash = Hex("#FFFFFF");
+        // Yellow means "clash": the enemy's attack glint AND the clash-only part of the balance bar.
+        // Never use it anywhere else, so it always reads as "answer this with a clash".
+        public static readonly Color CueClash = Hex("#FFD23F");
+        // Red stays reserved for a future no-clash (dodge-only) attack.
         public static readonly Color CueNoClash = Hex("#FF3B3B");
+
+        // HUD
+        public static readonly Color BalanceBlue = Hex("#3D8BFF");
+        public static readonly Color HitFlash = Hex("#FFFFFF");
+        public static readonly Color HudText = Hex("#E6E1D6");
 
         static Color Hex(string hex)
         {
