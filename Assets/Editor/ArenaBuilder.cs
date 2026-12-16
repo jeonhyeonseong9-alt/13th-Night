@@ -15,22 +15,25 @@ namespace ThirteenthNight.EditorTools
     public static class ArenaBuilder
     {
         const string ScenePath = "Assets/Scenes/Arena.unity";
-        const string ArtDir = "Assets/Art/Placeholders";
         const string MatDir = "Assets/Art/Materials";
-        const string HeroPng = ArtDir + "/hero.png";
         const string VolumePath = "Assets/Settings/ArenaVolume.asset";
 
-        // Hero sprite: 32x48 pixels at 0.045 m per pixel (about 1.9 m tall).
-        const int SpriteW = 32, SpriteH = 48;
-        const float MetersPerPixel = 0.045f;
+        // Field camera: oblique quarter view, pulled well back from the hero.
+        const float FieldPitch = 35f;
+        const float FieldDistance = 18f;
 
         [MenuItem("Thirteenth Night/Build Arena Scene")]
         public static string Build()
         {
-            Directory.CreateDirectory(ArtDir);
+            Directory.CreateDirectory(PlaceholderSprites.Dir);
             Directory.CreateDirectory(MatDir);
+            AssetDatabase.DeleteAsset(PlaceholderSprites.Dir + "/hero.png"); // replaced by hero_side
 
-            var heroTex = MakeHeroTexture();
+            var heroSide = PlaceholderSprites.HeroSide();
+            var heroBack = PlaceholderSprites.HeroBack();
+            var enemySide = PlaceholderSprites.EnemySide();
+            var enemyFront = PlaceholderSprites.EnemyFront();
+            PlaceholderSprites.EnemyFrontOverhead();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // Materials
@@ -40,7 +43,8 @@ namespace ThirteenthNight.EditorTools
             var propMat = LitMat("Props", Palette.Props, 0.3f);
             var neonMat = EmissiveMat("Neon", Palette.Accent, 8f);
             var windowMat = EmissiveMat("Window", Palette.Accent, 2.5f);
-            var heroMat = SpriteMat("Hero", heroTex);
+            AssetDatabase.DeleteAsset(MatDir + "/Hero.mat"); // replaced by the shared Sprite material
+            var spriteMat = SpriteMat("Sprite", heroSide);
 
             // Atmosphere
             RenderSettings.skybox = null;
@@ -110,17 +114,7 @@ namespace ThirteenthNight.EditorTools
             // Hero
             var hero = new GameObject("Hero");
             hero.transform.position = new Vector3(0f, 0f, 0f);
-            var visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            visual.name = "Sprite";
-            Object.DestroyImmediate(visual.GetComponent<Collider>());
-            visual.transform.SetParent(hero.transform, false);
-            float hw = SpriteW * MetersPerPixel, hh = SpriteH * MetersPerPixel;
-            visual.transform.localScale = new Vector3(hw, hh, 1f);
-            visual.transform.localPosition = new Vector3(0f, hh * 0.5f, 0f);
-            var vr = visual.GetComponent<MeshRenderer>();
-            vr.sharedMaterial = heroMat;
-            vr.shadowCastingMode = ShadowCastingMode.TwoSided;
-            var billboard = visual.AddComponent<SpriteBillboard>();
+            var heroSprite = Figure(hero.transform, spriteMat, heroSide, null, heroBack);
             var cc = hero.AddComponent<CharacterController>();
             cc.height = 1.8f;
             cc.radius = 0.3f;
@@ -128,11 +122,14 @@ namespace ThirteenthNight.EditorTools
             cc.skinWidth = 0.04f;
             cc.stepOffset = 0.1f;
             var mover = hero.AddComponent<HeroMover>();
-            var so = new SerializedObject(mover);
-            so.FindProperty("visual").objectReferenceValue = billboard;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            Link(mover, "visual", heroSprite);
 
-            // Camera: Octopath-style oblique side view following the hero
+            // Enemy (placeholder, no AI yet): standing in the lane to the right
+            var enemy = new GameObject("Enemy");
+            enemy.transform.position = new Vector3(7f, 0f, 0.5f);
+            var enemySprite = Figure(enemy.transform, spriteMat, enemySide, enemyFront, null);
+
+            // Camera brain: blends field <-> duel
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
@@ -140,30 +137,37 @@ namespace ThirteenthNight.EditorTools
             cam.backgroundColor = Palette.Shadow;
             cam.fieldOfView = 30f;
             cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 80f;
+            cam.farClipPlane = 90f;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            camGo.AddComponent<CinemachineBrain>();
+            var brain = camGo.AddComponent<CinemachineBrain>();
+            brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.8f);
             camGo.AddComponent<AudioListener>();
 
-            var vcamGo = new GameObject("FieldCam");
-            vcamGo.transform.rotation = Quaternion.Euler(22f, 0f, 0f);
-            var vcam = vcamGo.AddComponent<CinemachineCamera>();
-            vcam.Follow = hero.transform;
-            var lens = vcam.Lens;
-            lens.FieldOfView = 30f;
-            lens.NearClipPlane = 0.3f;
-            lens.FarClipPlane = 80f;
-            vcam.Lens = lens;
-            var follow = vcamGo.AddComponent<CinemachineFollow>();
-            follow.FollowOffset = new Vector3(0f, 5.8f, -13f);
+            // Field camera: oblique quarter view following the hero
+            var fieldGo = new GameObject("FieldCam");
+            fieldGo.transform.rotation = Quaternion.Euler(FieldPitch, 0f, 0f);
+            var fieldCam = fieldGo.AddComponent<CinemachineCamera>();
+            fieldCam.Follow = hero.transform;
+            fieldCam.Lens = MakeLens(fieldCam.Lens, 30f);
+            var follow = fieldGo.AddComponent<CinemachineFollow>();
+            float rad = FieldPitch * Mathf.Deg2Rad;
+            // Aim at the hero's chest, not the feet.
+            follow.FollowOffset = new Vector3(0f, Mathf.Sin(rad) * FieldDistance + 1f, -Mathf.Cos(rad) * FieldDistance);
             var tracker = TrackerSettings.Default;
             tracker.BindingMode = BindingMode.WorldSpace;
             tracker.PositionDamping = new Vector3(0.6f, 0.4f, 0.6f);
             follow.TrackerSettings = tracker;
-            vcamGo.transform.position = hero.transform.position + follow.FollowOffset;
-            camGo.transform.SetPositionAndRotation(vcamGo.transform.position, vcamGo.transform.rotation);
+            fieldGo.transform.position = hero.transform.position + follow.FollowOffset;
+            camGo.transform.SetPositionAndRotation(fieldGo.transform.position, fieldGo.transform.rotation);
+
+            // Duel camera: placed by the DuelDirector when a duel starts (higher priority, off until then)
+            var duelGo = new GameObject("DuelCam");
+            var duelCam = duelGo.AddComponent<CinemachineCamera>();
+            duelCam.Lens = MakeLens(duelCam.Lens, 34f);
+            duelCam.Priority = 10;
+            duelGo.SetActive(false);
 
             // Post-processing volume (HD-2D look)
             var volumeGo = new GameObject("Global Volume");
@@ -171,15 +175,57 @@ namespace ThirteenthNight.EditorTools
             volume.isGlobal = true;
             volume.sharedProfile = MakeVolumeProfile();
             var dofFocus = volumeGo.AddComponent<DofFocus>();
-            var dso = new SerializedObject(dofFocus);
-            dso.FindProperty("volume").objectReferenceValue = volume;
-            dso.FindProperty("target").objectReferenceValue = hero.transform;
-            dso.ApplyModifiedPropertiesWithoutUndo();
+            Link(dofFocus, "volume", volume);
+            Link(dofFocus, "target", hero.transform);
+
+            // Duel director
+            var director = new GameObject("DuelDirector").AddComponent<DuelDirector>();
+            Link(director, "hero", mover);
+            Link(director, "heroSprite", heroSprite);
+            Link(director, "enemy", enemy.transform);
+            Link(director, "enemySprite", enemySprite);
+            Link(director, "duelCam", duelCam);
+            Link(director, "dofFocus", dofFocus);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneFirstInBuild(ScenePath);
             AssetDatabase.SaveAssets();
             return "Built " + ScenePath;
+        }
+
+        // A camera-facing pixel-sprite quad under `parent`, with side/front/back images.
+        static SpriteBillboard Figure(Transform parent, Material mat, Texture2D side, Texture2D front, Texture2D back)
+        {
+            var visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            visual.name = "Sprite";
+            Object.DestroyImmediate(visual.GetComponent<Collider>());
+            visual.transform.SetParent(parent, false);
+            var r = visual.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.TwoSided;
+            var b = visual.AddComponent<SpriteBillboard>();
+            Link(b, "sideTex", side);
+            Link(b, "frontTex", front);
+            Link(b, "backTex", back);
+            // Editor-time size so the scene view shows the right scale before Play.
+            visual.transform.localScale = new Vector3(side.width * 0.045f, side.height * 0.045f, 1f);
+            visual.transform.localPosition = new Vector3(0f, side.height * 0.045f * 0.5f, 0f);
+            return b;
+        }
+
+        static void Link(Object target, string field, Object value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static LensSettings MakeLens(LensSettings lens, float fov)
+        {
+            lens.FieldOfView = fov;
+            lens.NearClipPlane = 0.3f;
+            lens.FarClipPlane = 90f;
+            return lens;
         }
 
         static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat)
@@ -300,77 +346,6 @@ namespace ThirteenthNight.EditorTools
             foreach (var s in EditorBuildSettings.scenes)
                 if (s.path != path) list.Add(s);
             EditorBuildSettings.scenes = list.ToArray();
-        }
-
-        // ---- Placeholder pixel sprite: the hero with a single-edged sword ----
-        static Texture2D MakeHeroTexture()
-        {
-            var px = new Color[SpriteW * SpriteH];
-            void Rect(int x0, int y0, int x1, int y1, Color c)
-            {
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++)
-                        if (x >= 0 && x < SpriteW && y >= 0 && y < SpriteH) px[y * SpriteW + x] = c;
-            }
-            Color coatShade = Color.Lerp(Palette.HeroPrimary, Palette.HeroSecondary, 0.35f);
-
-            Rect(12, 0, 14, 1, Palette.Outline);           // boots
-            Rect(17, 0, 19, 1, Palette.Outline);
-            Rect(12, 2, 14, 12, Palette.HeroSecondary);    // legs
-            Rect(17, 2, 19, 12, Palette.HeroSecondary);
-            Rect(9, 10, 22, 17, Palette.HeroPrimary);      // coat tail flare
-            Rect(9, 10, 10, 17, coatShade);
-            Rect(10, 18, 21, 30, Palette.HeroPrimary);     // coat body
-            Rect(10, 18, 11, 30, coatShade);
-            Rect(10, 19, 21, 20, Palette.HeroSecondary);   // belt
-            Rect(11, 29, 20, 32, Palette.HeroSecondary);   // scarf
-            Rect(7, 24, 10, 30, Palette.HeroSecondary);    // scarf tail blowing back
-            Rect(12, 33, 19, 40, Palette.Skin);            // face
-            Rect(11, 38, 20, 43, Palette.Hair);            // hair
-            Rect(11, 33, 13, 39, Palette.Hair);
-            Rect(19, 41, 21, 42, Palette.Hair);            // fringe
-            Rect(17, 36, 17, 37, Palette.Outline);         // eye
-            Rect(20, 21, 22, 28, coatShade);               // front sleeve
-            Rect(21, 19, 23, 21, Palette.Skin);            // hand
-            Rect(22, 20, 24, 22, Palette.Props);           // hilt
-            for (int i = 0; i < 9; i++)                    // blade, angled down and forward
-                Rect(24 + i * 7 / 9, 21 - i * 2, 25 + i * 7 / 9, 22 - i * 2, Palette.Blade);
-
-            // 1-pixel outline around the silhouette
-            var outlined = (Color[])px.Clone();
-            for (int y = 0; y < SpriteH; y++)
-                for (int x = 0; x < SpriteW; x++)
-                {
-                    if (px[y * SpriteW + x].a > 0f) continue;
-                    bool edge = false;
-                    for (int dy = -1; dy <= 1 && !edge; dy++)
-                        for (int dx = -1; dx <= 1 && !edge; dx++)
-                        {
-                            int nx = x + dx, ny = y + dy;
-                            if ((dx == 0) == (dy == 0)) continue;
-                            if (nx < 0 || ny < 0 || nx >= SpriteW || ny >= SpriteH) continue;
-                            if (px[ny * SpriteW + nx].a > 0f) edge = true;
-                        }
-                    if (edge) outlined[y * SpriteW + x] = Palette.Outline;
-                }
-
-            var tex = new Texture2D(SpriteW, SpriteH, TextureFormat.RGBA32, false);
-            tex.SetPixels(outlined);
-            tex.Apply();
-            File.WriteAllBytes(HeroPng, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-
-            AssetDatabase.ImportAsset(HeroPng, ImportAssetOptions.ForceSynchronousImport);
-            var imp = (TextureImporter)AssetImporter.GetAtPath(HeroPng);
-            imp.textureType = TextureImporterType.Default;
-            imp.filterMode = FilterMode.Point;
-            imp.mipmapEnabled = false;
-            imp.wrapMode = TextureWrapMode.Clamp;
-            imp.alphaIsTransparency = true;
-            imp.textureCompression = TextureImporterCompression.Uncompressed;
-            imp.npotScale = TextureImporterNPOTScale.None;
-            imp.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(HeroPng);
         }
     }
 }

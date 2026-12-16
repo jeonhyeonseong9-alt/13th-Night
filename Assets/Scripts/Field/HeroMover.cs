@@ -23,6 +23,12 @@ namespace ThirteenthNight.Field
             controller = GetComponent<CharacterController>();
         }
 
+        // Movement is switched off during a duel; don't carry old momentum out of it.
+        void OnDisable()
+        {
+            velocity = Vector3.zero;
+        }
+
         void Update()
         {
             var kb = Keyboard.current;

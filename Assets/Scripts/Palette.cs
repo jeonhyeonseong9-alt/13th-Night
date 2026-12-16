@@ -32,6 +32,11 @@ namespace ThirteenthNight
         public static readonly Color Blade = Hex("#B9C4D6");
         public static readonly Color Outline = Hex("#0B0D14");
 
+        // Enemy placeholder (street enforcer): muted mauve so it stays bright but never reads as a red cue.
+        public static readonly Color EnemyPrimary = Hex("#A8788A");
+        public static readonly Color EnemySecondary = Hex("#3E3346");
+        public static readonly Color EnemyMask = Hex("#8D96A8");
+
         // Reserved for enemy attack cues only.
         public static readonly Color CueClash = Hex("#FFFFFF");
         public static readonly Color CueNoClash = Hex("#FF3B3B");

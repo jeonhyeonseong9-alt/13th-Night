@@ -2,22 +2,49 @@ using UnityEngine;
 
 namespace ThirteenthNight.Field
 {
-    // Keeps a pixel-sprite quad facing the camera (HD-2D style), flips it by facing,
-    // and gives it a small idle breath so nothing stands like a statue.
+    public enum SpriteView { Side, Front, Back }
+
+    // A pixel-sprite quad that faces the camera (HD-2D style).
+    // It shows a side, front or back image, flips the side image by facing,
+    // keeps its feet on the ground, and breathes a little so it never stands like a statue.
     public class SpriteBillboard : MonoBehaviour
     {
+        [SerializeField] Texture2D sideTex;
+        [SerializeField] Texture2D frontTex;
+        [SerializeField] Texture2D backTex;
+        [SerializeField] float metersPerPixel = 0.045f;
         [SerializeField] float breathAmount = 0.02f;
         [SerializeField] float breathHz = 0.6f;
 
         public bool FaceRight { get; set; } = true;
+        public SpriteView View { get; private set; } = SpriteView.Side;
 
-        Vector3 baseScale;
-        Vector3 basePos;
+        Renderer rend;
+        MaterialPropertyBlock block;
+        Vector2 size = Vector2.one;
 
         void Awake()
         {
-            baseScale = transform.localScale;
-            basePos = transform.localPosition;
+            rend = GetComponent<Renderer>();
+            block = new MaterialPropertyBlock();
+            SetView(SpriteView.Side);
+        }
+
+        public void SetView(SpriteView view)
+        {
+            View = view;
+            var tex = view == SpriteView.Front ? frontTex : view == SpriteView.Back ? backTex : sideTex;
+            SetTexture(tex != null ? tex : sideTex);
+        }
+
+        // Shows any image (e.g. an attack pose) at its own pixel size.
+        public void SetTexture(Texture2D tex)
+        {
+            if (tex == null || rend == null) return;
+            size = new Vector2(tex.width, tex.height) * metersPerPixel;
+            rend.GetPropertyBlock(block);
+            block.SetTexture("_BaseMap", tex);
+            rend.SetPropertyBlock(block);
         }
 
         void LateUpdate()
@@ -27,10 +54,9 @@ namespace ThirteenthNight.Field
                 transform.rotation = cam.transform.rotation;
 
             float breath = 1f + Mathf.Sin(Time.time * breathHz * Mathf.PI * 2f) * breathAmount;
-            float sx = Mathf.Abs(baseScale.x) * (FaceRight ? 1f : -1f);
-            transform.localScale = new Vector3(sx, baseScale.y * breath, baseScale.z);
-            // Keep the feet planted while the body breathes.
-            transform.localPosition = basePos + Vector3.up * (baseScale.y * (breath - 1f) * 0.5f);
+            bool flip = View == SpriteView.Side && !FaceRight;
+            transform.localScale = new Vector3(size.x * (flip ? -1f : 1f), size.y * breath, 1f);
+            transform.localPosition = new Vector3(0f, size.y * breath * 0.5f, 0f);
         }
     }
 }
