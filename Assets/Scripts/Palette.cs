@@ -1,0 +1,45 @@
+using UnityEngine;
+
+namespace ThirteenthNight
+{
+    // Art bible (single source of every color in the project).
+    // Style: HD-2D night market. Pixel sprites stand in a dark, low-saturation 3D diorama;
+    //        characters and attack cues are the brightest things in frame.
+    // Mood:  just after rain. A dim cool moon from upper left; neon signs are the real light;
+    //        the wet floor catches their highlights.
+    // Rule:  pure white and red are reserved for enemy attack cues (clash / no-clash).
+    //        Never use them in the environment, so the cues always read.
+    public static class Palette
+    {
+        public static readonly Color Floor = Hex("#2A2E38");          // wet asphalt
+        public static readonly Color Walls = Hex("#323849");          // night concrete
+        public static readonly Color HeroPrimary = Hex("#D8D2C4");    // pale trench coat
+        public static readonly Color HeroSecondary = Hex("#2E3A55");  // navy scarf, trousers
+        public static readonly Color Props = Hex("#3A3540");          // rusted metal
+        public static readonly Color Shadow = Hex("#0F1118");         // deep blue-black
+        public static readonly Color Accent = Hex("#2FE3D0");         // neon cyan (zone color)
+
+        // Light and atmosphere, derived from the roles above.
+        public static readonly Color Moon = Hex("#9FB4D9");
+        public static readonly Color AmbientSky = Hex("#3A4C78");
+        public static readonly Color AmbientEquator = Hex("#272D40");
+        public static readonly Color AmbientGround = Hex("#12141C");
+        public static readonly Color Fog = Hex("#1A2032");
+
+        // Pixel-art detail tones for the hero placeholder.
+        public static readonly Color Skin = Hex("#E9B99A");
+        public static readonly Color Hair = Hex("#1B1F2B");
+        public static readonly Color Blade = Hex("#B9C4D6");
+        public static readonly Color Outline = Hex("#0B0D14");
+
+        // Reserved for enemy attack cues only.
+        public static readonly Color CueClash = Hex("#FFFFFF");
+        public static readonly Color CueNoClash = Hex("#FF3B3B");
+
+        static Color Hex(string hex)
+        {
+            ColorUtility.TryParseHtmlString(hex, out var c);
+            return c;
+        }
+    }
+}
